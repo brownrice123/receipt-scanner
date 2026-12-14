@@ -17,9 +17,9 @@ binding = "ASSETS"
 binding = "OAUTH"
 
 [vars]
-GOOGLE_CLIENT_ID = "REPLACE_WITH_GOOGLE_CLIENT_ID"
+GOOGLE_CLIENT_ID = "905686065745-h4dbs7ns8tq898dq0hv1p0hjh216t34c.apps.googleusercontent.com"
 GOOGLE_REDIRECT_URI = "https://receipt-scanner.brweiss-123.workers.dev/oauth/callback"
-SHEET_ID = "REPLACE_WITH_SPREADSHEET_ID"
+SHEET_ID = "1PJBkbspO1wt_87RQF67VweCearDvb6ONVDIF8713o-g"
 
 # Secrets (set with `wrangler secret put` or in the dashboard, never here):
 #   ANTHROPIC_API_KEY

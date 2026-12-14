@@ -123,6 +123,12 @@ export async function extractReceipt(
   mediaType: SupportedMediaType,
   today: string,
 ): Promise<Receipt> {
+  if (!apiKey) {
+    throw new ExtractionError(
+      "The server has no ANTHROPIC_API_KEY. Add it as a secret in the Worker's Cloudflare settings.",
+      500,
+    );
+  }
   const client = new Anthropic({ apiKey });
 
   const response = await client.beta.messages.create({
