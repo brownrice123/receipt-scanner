@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Receipt Scanner</title>
+  <meta name="theme-color" content="#1f6f5c">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Receipts">
+  <!-- use-credentials: without it the manifest request is blocked by Cloudflare Access -->
+  <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <style>
+    :root {
+      --accent: #1f6f5c;
+      --accent-ink: #fff;
+      --bg: #f6f6f3;
+      --card: #fff;
+      --ink: #1d1d1b;
+      --muted: #6b6b66;
+      --line: #dcdcd6;
+      --warn-bg: #fff4d6;
+      --warn-ink: #6b4b00;
+      --ok-bg: #e3f3ec;
+      --ok-ink: #14513f;
+      --err-bg: #fde5e3;
+      --err-ink: #8a1f15;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #161614; --card: #22221f; --ink: #ecece6; --muted: #a3a39b; --line: #3a3a35;
+        --warn-bg: #3d3313; --warn-ink: #f5d98a; --ok-bg: #173329; --ok-ink: #9fe0c4;
+        --err-bg: #3f1d1a; --err-ink: #f6b1a9;
+      }
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; background: var(--bg); color: var(--ink); }
+    body {
+      font: 16px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+      padding: max(16px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+      max-width: 640px; margin: 0 auto;
+    }
+    h1 { font-size: 1.25rem; margin: 0 0 16px; }
+    [hidden] { display: none !important; }
+    button {
+      font: inherit; border: 0; border-radius: 10px; padding: 12px 16px; cursor: pointer;
+      min-height: 44px;
+    }
+    .primary { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+    .secondary { background: var(--card); color: var(--ink); border: 1px solid var(--line); }
+    .link { background: none; color: var(--accent); padding: 8px 0; min-height: 0; }
+    .big { width: 100%; padding: 28px 16px; font-size: 1.15rem; }
+    input {
+      font: inherit; width: 100%; padding: 8px 10px; border: 1px solid var(--line);
+      border-radius: 8px; background: var(--card); color: var(--ink); min-height: 40px;
+    }
+    input:invalid, input.bad { border-color: var(--err-ink); }
+    label { display: block; font-size: 0.8rem; color: var(--muted); margin-bottom: 2px; }
+    label input { font-size: 1rem; margin-top: 2px; }
+    .banner { border-radius: 10px; padding: 12px 14px; margin: 12px 0; }
+    .banner.err { background: var(--err-bg); color: var(--err-ink); }
+    .banner.ok { background: var(--ok-bg); color: var(--ok-ink); }
+    .banner.warn { background: var(--warn-bg); color: var(--warn-ink); }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+    .head { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+    .head .full { grid-column: 1 / -1; }
+    .items { display: flex; flex-direction: column; gap: 8px; }
+    .item { display: grid; grid-template-columns: 1fr 1fr 1fr 40px; gap: 6px; align-items: end; }
+    .item .name { grid-column: 1 / 4; }
+    .item .cat { grid-column: 1 / 2; }
+    .item .del {
+      grid-column: 4; grid-row: 1 / span 3; align-self: start; padding: 0; width: 40px;
+      min-height: 40px; background: none; color: var(--muted); font-size: 1.4rem;
+    }
+    .item-wrap { border-bottom: 1px solid var(--line); padding-bottom: 8px; }
+    .item-wrap:last-child { border-bottom: 0; }
+    .sum { font-variant-numeric: tabular-nums; }
+    .actions { display: flex; gap: 10px; margin-top: 16px; position: sticky; bottom: 0;
+      padding: 12px 0 max(4px, env(safe-area-inset-bottom)); background: var(--bg); }
+    .actions button { flex: 1; }
+    .spinner { text-align: center; padding: 48px 0; color: var(--muted); }
+    .preview { width: 100%; max-height: 200px; object-fit: contain; border-radius: 10px; margin-bottom: 12px; }
+  </style>
+</head>
+<body>
+  <h1>Receipt Scanner</h1>
+
+  <div id="banner" class="banner" role="status" hidden></div>
+
+  <!-- Capture -->
+  <section id="capture">
+    <input id="file" type="file" accept="image/*" capture="environment" hidden>
+    <button id="snap" class="primary big" type="button">📷 Snap a receipt</button>
+  </section>
+
+  <!-- Reading -->
+  <section id="loading" hidden>
+    <img id="preview" class="preview" alt="">
+    <div class="spinner">Reading receipt…</div>
+  </section>
+
+  <!-- Confirm -->
+  <section id="confirm" hidden>
+    <div class="card">
+      <div class="head">
+        <div class="full"><label for="merchant">Merchant</label><input id="merchant" required></div>
+        <div><label for="date">Date</label><input id="date" type="date" required></div>
+        <div><label for="total">Receipt total</label><input id="total" type="number" step="0.01" inputmode="decimal"></div>
+      </div>
+      <div id="sum" class="banner sum"></div>
+      <div id="items" class="items"></div>
+      <button id="addRow" class="link" type="button">+ add row</button>
+    </div>
+    <div class="actions">
+      <button id="discard" class="secondary" type="button">Discard</button>
+      <button id="save" class="primary" type="button">Save</button>
+    </div>
+  </section>
+
+<script>
+(() => {
+  "use strict";
+
+  const MAX_EDGE = 2000;     // px, long edge of the uploaded image
+  const JPEG_QUALITY = 0.85;
+
+  const $ = (id) => document.getElementById(id);
+  const sections = { capture: $("capture"), loading: $("loading"), confirm: $("confirm") };
+  let previewUrl = null;
+
+  function show(name) {
+    for (const [k, el] of Object.entries(sections)) el.hidden = k !== name;
+  }
+
+  function banner(kind, text, action) {
+    const el = $("banner");
+    el.replaceChildren();
+    if (!kind) { el.hidden = true; return; }
+    el.className = "banner " + kind;
+    el.append(text);
+    if (action) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "link";
+      b.style.marginLeft = "8px";
+      b.textContent = action.label;
+      b.onclick = action.onClick;
+      el.append(b);
+    }
+    el.hidden = false;
+  }
+
+  // ---- Network -----------------------------------------------------------
+
+  // When the Cloudflare Access session expires, fetches get redirected to the
+  // Access login page (cross-origin), which surfaces as a network TypeError
+  // or a non-JSON response. Either way, offer a reload to sign in again.
+  async function callApi(path, init) {
+    let res;
+    try {
+      res = await fetch(path, { ...init, credentials: "same-origin", redirect: "follow" });
+    } catch (e) {
+      throw signInError();
+    }
+    const type = res.headers.get("content-type") || "";
+    if (!type.includes("application/json")) throw signInError();
+    const body = await res.json();
+    if (!res.ok) {
+      const err = new Error(body.error || ("Request failed (" + res.status + ")"));
+      err.reconnect = !!body.reconnect;
+      throw err;
+    }
+    return body;
+  }
+
+  function signInError() {
+    const err = new Error("Couldn't reach the server. Your sign-in may have expired.");
+    err.signIn = true;
+    return err;
+  }
+
+  function showError(err) {
+    if (err.signIn) {
+      banner("err", err.message, { label: "Reload", onClick: () => location.reload() });
+    } else if (err.reconnect) {
+      banner("err", err.message, { label: "Connect Google", onClick: () => { location.href = "/oauth/start"; } });
+    } else {
+      banner("err", err.message || String(err));
+    }
+  }
+
+  // ---- Image downscale ---------------------------------------------------
+
+  async function loadBitmap(file) {
+    if ("createImageBitmap" in window) {
+      try { return await createImageBitmap(file, { imageOrientation: "from-image" }); } catch (_) {}
+    }
+    return await new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error("Couldn't open that image."));
+      img.src = URL.createObjectURL(file);
+    });
+  }
+
+  async function toJpeg(file) {
+    const src = await loadBitmap(file);
+    const w = src.width, h = src.height;
+    const scale = Math.min(1, MAX_EDGE / Math.max(w, h));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(w * scale);
+    canvas.height = Math.round(h * scale);
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(src, 0, 0, canvas.width, canvas.height);
+    if (src.close) src.close();
+    return await new Promise((resolve, reject) =>
+      canvas.toBlob((b) => b ? resolve(b) : reject(new Error("Couldn't encode image.")), "image/jpeg", JPEG_QUALITY));
+  }
+
+  // ---- Capture flow ------------------------------------------------------
+
+  $("snap").onclick = () => $("file").click();
+
+  $("file").onchange = async (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    banner(null);
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    previewUrl = URL.createObjectURL(file);
+    $("preview").src = previewUrl;
+    show("loading");
+    try {
+      const jpeg = await toJpeg(file);
+      const receipt = await callApi("/ingest", {
+        method: "POST",
+        headers: { "content-type": "image/jpeg" },
+        body: jpeg,
+      });
+      fillConfirm(receipt);
+      show("confirm");
+    } catch (err) {
+      show("capture");
+      showError(err);
+    }
+  };
+
+  // ---- Confirm screen ----------------------------------------------------
+
+  function field(labelText, cls, attrs) {
+    const wrap = document.createElement("div");
+    wrap.className = cls;
+    const label = document.createElement("label");
+    label.textContent = labelText;
+    const input = document.createElement("input");
+    Object.assign(input, attrs);
+    // The label wraps the input, so they are associated without ids.
+    label.append(input);
+    wrap.append(label);
+    return { wrap, input };
+  }
+
+  function addItemRow(item) {
+    item = item || { name: "", qty: 1, unit_price: "", line_total: "", category: "" };
+    const row = document.createElement("div");
+    row.className = "item-wrap";
+    const grid = document.createElement("div");
+    grid.className = "item";
+
+    const name = field("Item", "name", { value: item.name, required: true });
+    const qty = field("Qty", "", { type: "number", step: "any", inputMode: "decimal", value: item.qty, required: true });
+    const unit = field("Unit price", "", { type: "number", step: "any", inputMode: "decimal", value: item.unit_price, required: true });
+    const total = field("Line total", "", { type: "number", step: "any", inputMode: "decimal", value: item.line_total, required: true });
+    const cat = field("Category", "cat", { value: item.category, autocapitalize: "none" });
+
+    name.input.dataset.k = "name";
+    qty.input.dataset.k = "qty";
+    unit.input.dataset.k = "unit_price";
+    total.input.dataset.k = "line_total";
+    cat.input.dataset.k = "category";
+    total.input.addEventListener("input", updateSum);
+
+    const del = document.createElement("button");
+    del.type = "button";
+    del.className = "del";
+    del.setAttribute("aria-label", "Delete row");
+    del.textContent = "×";
+    del.onclick = () => { row.remove(); updateSum(); };
+
+    grid.append(name.wrap, del, qty.wrap, unit.wrap, total.wrap, cat.wrap);
+    row.append(grid);
+    $("items").append(row);
+    return name.input;
+  }
+
+  function fillConfirm(r) {
+    $("merchant").value = r.merchant || "";
+    $("date").value = r.date || "";
+    $("total").value = Number.isFinite(r.total) ? r.total : "";
+    $("items").replaceChildren();
+    for (const li of r.line_items || []) addItemRow(li);
+    if (!r.line_items || r.line_items.length === 0) addItemRow();
+    updateSum();
+  }
+
+  function num(v) {
+    if (v === "" || v === null || v === undefined) return NaN;
+    return Number(v);
+  }
+
+  function money(n) {
+    return Number.isFinite(n) ? n.toFixed(2) : "?";
+  }
+
+  function updateSum() {
+    let sum = 0, missing = false;
+    for (const input of $("items").querySelectorAll('input[data-k="line_total"]')) {
+      const n = num(input.value);
+      if (Number.isFinite(n)) sum += n; else missing = true;
+    }
+    const total = num($("total").value);
+    const el = $("sum");
+    if (!Number.isFinite(total)) {
+      el.className = "banner sum warn";
+      el.textContent = "Items add up to " + money(sum) + ". No receipt total entered.";
+    } else if (missing) {
+      el.className = "banner sum warn";
+      el.textContent = "Some line totals are empty. Items so far: " + money(sum) + " · Receipt total: " + money(total);
+    } else if (Math.abs(sum - total) > 0.01) {
+      el.className = "banner sum warn";
+      el.textContent = "Items add up to " + money(sum) + " but the receipt total is " + money(total) +
+        " (" + money(Math.abs(sum - total)) + (sum < total ? " short" : " over") + "). Check for a missed or misread item.";
+    } else {
+      el.className = "banner sum ok";
+      el.textContent = "Items add up to the receipt total (" + money(total) + ").";
+    }
+  }
+  $("total").addEventListener("input", updateSum);
+
+  $("addRow").onclick = () => addItemRow().focus();
+
+  function collect() {
+    const merchant = $("merchant").value.trim();
+    const date = $("date").value;
+    if (!merchant) throw new Error("Merchant is required.");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("Date is required.");
+    const items = [];
+    let i = 0;
+    for (const row of $("items").querySelectorAll(".item-wrap")) {
+      i++;
+      const get = (k) => row.querySelector('input[data-k="' + k + '"]');
+      const item = {
+        name: get("name").value.trim(),
+        qty: num(get("qty").value),
+        unit_price: num(get("unit_price").value),
+        line_total: num(get("line_total").value),
+        category: get("category").value.trim().toLowerCase(),
+      };
+      const blank = !item.name && !Number.isFinite(item.line_total);
+      if (blank) continue; // ignore untouched empty rows
+      if (!item.name) throw new Error("Row " + i + ": item name is required.");
+      for (const k of ["qty", "unit_price", "line_total"]) {
+        if (!Number.isFinite(item[k])) { get(k).classList.add("bad"); throw new Error("Row " + i + ": " + k + " must be a number."); }
+      }
+      items.push(item);
+    }
+    if (items.length === 0) throw new Error("Add at least one line item.");
+    return { merchant, date, line_items: items };
+  }
+
+  $("save").onclick = async () => {
+    banner(null);
+    for (const el of document.querySelectorAll(".bad")) el.classList.remove("bad");
+    let payload;
+    try { payload = collect(); } catch (err) { banner("err", err.message); return; }
+    const btn = $("save");
+    btn.disabled = true;
+    btn.textContent = "Saving…";
+    try {
+      const res = await callApi("/commit", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      show("capture");
+      banner("ok", "Saved " + res.rows + " row" + (res.rows === 1 ? "" : "s") + " to tab " + res.tab + " (receipt " + res.receipt_id + ").");
+    } catch (err) {
+      showError(err);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Save";
+    }
+  };
+
+  $("discard").onclick = () => {
+    if (!confirm("Discard this receipt?")) return;
+    banner(null);
+    $("items").replaceChildren();
+    show("capture");
+  };
+})();
+</script>
+</body>
+</html>
