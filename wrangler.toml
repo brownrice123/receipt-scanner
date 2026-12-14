@@ -11,13 +11,14 @@ preview_urls = false
 directory = "./public"
 binding = "ASSETS"
 
+# No id: `wrangler deploy` creates this namespace on the first deploy and
+# reuses it on later deploys (Wrangler's automatic resource provisioning).
 [[kv_namespaces]]
 binding = "OAUTH"
-id = "REPLACE_WITH_KV_NAMESPACE_ID"
 
 [vars]
 GOOGLE_CLIENT_ID = "REPLACE_WITH_GOOGLE_CLIENT_ID"
-GOOGLE_REDIRECT_URI = "https://receipt-scanner.REPLACE_WITH_SUBDOMAIN.workers.dev/oauth/callback"
+GOOGLE_REDIRECT_URI = "https://receipt-scanner.brweiss-123.workers.dev/oauth/callback"
 SHEET_ID = "REPLACE_WITH_SPREADSHEET_ID"
 
 # Secrets (set with `wrangler secret put` or in the dashboard, never here):

@@ -76,11 +76,12 @@ In the [Google Cloud console](https://console.cloud.google.com/):
 | `GOOGLE_CLIENT_ID` | from step 3 |
 | `GOOGLE_REDIRECT_URI` | `https://receipt-scanner.<your-subdomain>.workers.dev/oauth/callback`, exactly as registered in step 3 |
 | `SHEET_ID` | from step 1 |
-| `[[kv_namespaces]] id` | from step 5 |
+
+The `OAUTH` KV namespace has no `id` on purpose: the first `wrangler deploy` creates it and later deploys reuse it.
 
 These are plain config values, not secrets. Commit them. (If the repo is public, keep in mind the client ID and sheet ID will be visible. Neither grants access by itself.)
 
-### 5–6. Create the KV namespace, set secrets, deploy
+### 5–6. Set secrets and deploy
 
 Do either route A or route B.
 
@@ -89,9 +90,6 @@ Do either route A or route B.
 ```sh
 npm ci
 npx wrangler login
-
-# KV namespace: copy the printed id into wrangler.toml
-npx wrangler kv namespace create OAUTH
 
 # Secrets (each command prompts for the value)
 npx wrangler secret put ANTHROPIC_API_KEY
@@ -109,10 +107,9 @@ GOOGLE_CLIENT_SECRET=...
 
 #### Route B: Cloudflare dashboard (Git-connected builds)
 
-1. **Storage & Databases → KV → Create**: name it `OAUTH`, then copy its **ID** into `wrangler.toml` and commit.
-2. **Workers & Pages → Create → Import a repository**: pick this repo. The build installs dependencies and runs `npx wrangler deploy`, which reads `wrangler.toml`. Keep the Worker name `receipt-scanner` so it matches `wrangler.toml` and your redirect URI.
-3. After the first deploy, open the Worker's **Settings → Variables and Secrets** and add two **Secret**s: `ANTHROPIC_API_KEY` and `GOOGLE_CLIENT_SECRET`.
-4. Change plain variables (`GOOGLE_CLIENT_ID`, `GOOGLE_REDIRECT_URI`, `SHEET_ID`) in `wrangler.toml`, not the dashboard. Each deploy from Git applies `wrangler.toml` and replaces dashboard edits to plain variables. Secrets are kept.
+1. **Workers & Pages → Create → Import a repository**: pick this repo. The build installs dependencies and runs `npx wrangler deploy`, which reads `wrangler.toml` and creates the KV namespace. Keep the Worker name `receipt-scanner` so it matches `wrangler.toml` and your redirect URI.
+2. After the first deploy, open the Worker's **Settings → Variables and Secrets** and add two **Secret**s: `ANTHROPIC_API_KEY` and `GOOGLE_CLIENT_SECRET`.
+3. Change plain variables (`GOOGLE_CLIENT_ID`, `GOOGLE_REDIRECT_URI`, `SHEET_ID`) in `wrangler.toml`, not the dashboard. Each deploy from Git applies `wrangler.toml` and replaces dashboard edits to plain variables. Secrets are kept.
 
 The first build may deploy before the secrets exist. That's fine, since nothing works until step 8 anyway.
 
