@@ -87,7 +87,7 @@ Do either route A or route B.
 #### Route A: command line
 
 ```sh
-npm install
+npm ci
 npx wrangler login
 
 # KV namespace: copy the printed id into wrangler.toml
@@ -141,7 +141,7 @@ Open the Worker URL on your phone, sign in through Access, and use **Add to Home
 
 - **Signing in on iOS.** An app installed to the iOS home screen keeps its own cookies, so you'll sign in to Access once inside it. When the Access session expires, the app shows "Your sign-in may have expired" with a **Reload** button.
 - **The manifest needs credentials.** `index.html` links the manifest with `crossorigin="use-credentials"`. Without it, Access blocks the manifest request and the home-screen install loses its name and icon.
-- **Icon.** Only an SVG icon is included. Android/Chrome use it. iOS doesn't use SVG for home-screen icons and falls back to a page screenshot. Add a 180×180 PNG at `public/apple-touch-icon.png` and a `<link rel="apple-touch-icon" href="/apple-touch-icon.png">` line if you want a proper one.
+- **Icons.** `public/icon.svg` is the source. The PNGs next to it (`apple-touch-icon.png` for iOS, `icon-192.png` / `icon-512.png` for Android) were rendered from it. Re-render them if you change the SVG.
 - **Access tokens aren't cached.** Each save exchanges the refresh token for a new access token. That's one extra request per save, which is fine at personal volume.
 - **Dates.** Claude is told today's date (UTC) so it can fill in a missing or two-digit year. Check the date on the confirm screen. It decides which monthly tab the rows go to.
 
